@@ -24,7 +24,9 @@ jobs:
           channel: 'stable'
 
       - name: Generate Android Platform Files
-        run: flutter create . --project-name toki_lite --org com.tokilite.app
+      - name: Fix compileSdk
+       run: echo 'subprojects { afterEvaluate { if (project.hasProperty("android")) { extensions.configure<com.android.build.gradle.BaseExtension>("android") { compileSdkVersion(35) } } } }' >> android/build.gradle.kts
+        
 
       - name: Get Dependencies
         run: flutter pub get
