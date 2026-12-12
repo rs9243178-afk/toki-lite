@@ -249,7 +249,7 @@ class MomentsTab extends StatefulWidget {
 }
 
 class _MomentsTabState extends State<MomentsTab> {
-  final List> _posts = [
+    final List> _posts = [
     {'user': 'Aarohi Sharma', 'tag': '# Ek Song Chunen', 'text': 'Raat ki khamoshi aur ek pyara sa lofi song... 🎶'},
     {'user': 'Kabir Raj', 'tag': '# Love', 'text': 'Naye doston ke saath Toki Lite par pehli shaam!'},
   ];
