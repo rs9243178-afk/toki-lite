@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
@@ -20,6 +19,7 @@ void main() async {
   await Firebase.initializeApp();
   runApp(const TokiLiteApp());
 }
+
 class TokiLiteApp extends StatelessWidget {
   const TokiLiteApp({super.key});
 
@@ -73,14 +73,15 @@ class ProfileGateScreen extends StatelessWidget {
             ),
           );
         }
-        final data = snap.data?.snapshot.value;
-        if (data == null) {
+        final raw = snap.data?.snapshot.value;
+        if (raw == null) {
           return ProfileSetupScreen(user: user);
         }
-        return MainHomeScreen(
-          user: user,
-          userData: Map<String, dynamic>.from(data as Map),
-        );
+        final map = Map<String, dynamic>.from(raw as Map);
+        if (map['name'] == null) {
+          return ProfileSetupScreen(user: user);
+        }
+        return MainHomeScreen(user: user, userData: map);
       },
     );
   }
@@ -95,7 +96,21 @@ class EmailLoginScreen extends StatefulWidget {
 class _EmailLoginScreenState extends State<EmailLoginScreen> {
   final TextEditingController emailCtrl = TextEditingController();
   final TextEditingController passCtrl = TextEditingController();
+  String selectedLanguage = 'Hindi (हिंदी)';
   bool isLoading = false;
+
+  static const List<String> kLanguages = [
+    'Hindi (हिंदी)',
+    'English',
+    'Bhojpuri (भोजपुरी)',
+    'Nagpuri (नागपुरी)',
+    'Bengali (বাংলা)',
+    'Marathi (मराठी)',
+    'Tamil (தமிழ்)',
+    'Telugu (తెలుగు)',
+    'Gujarati (ગુજરાતી)',
+    'Punjabi (ਪੰਜਾਬੀ)',
+  ];
 
   void _msg(String text) {
     if (!mounted) return;
@@ -111,17 +126,28 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
     }
     setState(() => isLoading = true);
     try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
+      final cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
         email: email,
         password: pass,
       );
+      if (cred.user != null) {
+        await dbRef
+            .child('users/${cred.user!.uid}/language')
+            .set(selectedLanguage);
+      }
     } on FirebaseAuthException catch (e) {
       if (e.code == 'user-not-found' || e.code == 'invalid-credential') {
         try {
-          await FirebaseAuth.instance.createUserWithEmailAndPassword(
+          final cred =
+              await FirebaseAuth.instance.createUserWithEmailAndPassword(
             email: email,
             password: pass,
           );
+          if (cred.user != null) {
+            await dbRef
+                .child('users/${cred.user!.uid}/language')
+                .set(selectedLanguage);
+          }
         } catch (err) {
           setState(() => isLoading = false);
           _msg('अकाउंट बनाने में समस्या: $err');
@@ -137,28 +163,45 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
+              const SizedBox(height: 24),
               const CircleAvatar(
                 radius: 42,
                 backgroundColor: Color(0xFF4B39EF),
                 child: Icon(Icons.mic_rounded, size: 46, color: Colors.white),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               const Text(
                 'Toki Lite',
                 style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 6),
               const Text(
-                'Email ID से अपना असली अकाउंट बनाएं या लॉगिन करें',
+                'अपनी भाषा चुनें और Email से लॉगिन करें',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.white60),
               ),
-              const SizedBox(height: 30),
+              const SizedBox(height: 24),
+              DropdownButtonFormField<String>(
+                initialValue: selectedLanguage,
+                dropdownColor: const Color(0xFF1A1535),
+                decoration: const InputDecoration(
+                  labelText: 'अपनी भाषा चुनें (Select Language)',
+                  prefixIcon: Icon(Icons.language, color: Color(0xFF4B39EF)),
+                  border: OutlineInputBorder(),
+                ),
+                items: kLanguages
+                    .map((lang) =>
+                        DropdownMenuItem(value: lang, child: Text(lang)))
+                    .toList(),
+                onChanged: (val) {
+                  if (val != null) setState(() => selectedLanguage = val);
+                },
+              ),
+              const SizedBox(height: 14),
               TextField(
                 controller: emailCtrl,
                 keyboardType: TextInputType.emailAddress,
@@ -188,8 +231,9 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
                   ),
                   onPressed: isLoading ? null : _continueWithEmail,
                   child: Text(
-                    isLoading ? 'कृपया प्रतीक्षा करें...' : 'Email से लॉगिन करें',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    isLoading ? 'कृपया प्रतीक्षा करें...' : 'आगे बढ़ें (Login)',
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                 ),
               ),
@@ -224,14 +268,13 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     }
     setState(() => saving = true);
     final tokiId = 100000 + Random().nextInt(899999);
-    await dbRef.child('users/${widget.user.uid}').set({
+    await dbRef.child('users/${widget.user.uid}').update({
       'uid': widget.user.uid,
       'tokiId': tokiId,
       'name': name,
       'email': widget.user.email ?? '',
       'gender': gender,
       'coins': 100,
-      'vipLevel': 0,
       'createdAt': ServerValue.timestamp,
     });
   }
@@ -323,731 +366,12 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                 onPressed: saving ? null : _saveProfile,
                 child: Text(
                   saving ? 'सेव हो रहा है...' : 'प्रोफ़ाइल सेव करें और आगे बढ़ें',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.bold),
                 ),
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-class MainHomeScreen extends StatefulWidget {
-  final User user;
-  final Map<String, dynamic> userData;
-  const MainHomeScreen({
-    super.key,
-    required this.user,
-    required this.userData,
-  });
-
-  @override
-  State<MainHomeScreen> createState() => _MainHomeScreenState();
-}
-
-class _MainHomeScreenState extends State<MainHomeScreen> {
-  int _tabIndex = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final pages = [
-      RoomsTab(user: widget.user, userData: widget.userData),
-      MomentsTab(user: widget.user, userData: widget.userData),
-      WalletTab(user: widget.user, userData: widget.userData),
-      ProfileTab(user: widget.user, userData: widget.userData),
-    ];
-
-    return Scaffold(
-      body: pages[_tabIndex],
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _tabIndex,
-        onTap: (i) => setState(() => _tabIndex = i),
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: const Color(0xFF1A1535),
-        selectedItemColor: const Color(0xFF4B39EF),
-        unselectedItemColor: Colors.white54,
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.mic), label: 'Rooms'),
-          BottomNavigationBarItem(icon: Icon(Icons.explore), label: 'Moments'),
-          BottomNavigationBarItem(icon: Icon(Icons.account_balance_wallet), label: 'Wallet'),
-          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
-        ],
-      ),
-    );
-  }
-}
-
-class RoomsTab extends StatelessWidget {
-  final User user;
-  final Map<String, dynamic> userData;
-  const RoomsTab({super.key, required this.user, required this.userData});
-
-  void _createRoomDialog(BuildContext context) {
-    final titleCtrl = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1535),
-        title: const Text('नया लाइव वॉइस रूम बनाएं'),
-        content: TextField(
-          controller: titleCtrl,
-          decoration: const InputDecoration(
-            hintText: 'रूम का नाम लिखें (जैसे: दोस्ती और गपशप)',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('रद्द करें'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF4B39EF)),
-            onPressed: () async {
-              final title = titleCtrl.text.trim();
-              if (title.isEmpty) return;
-              final newRoom = dbRef.child('rooms').push();
-              final roomId = newRoom.key!;
-              await newRoom.set({
-                'roomId': roomId,
-                'title': title,
-                'hostUid': user.uid,
-                'hostName': userData['name'] ?? 'Host',
-                'hostGender': userData['gender'] ?? 'Female',
-                'createdAt': ServerValue.timestamp,
-              });
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (context.mounted) {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => VoiceRoomScreen(
-                      roomId: roomId,
-                      roomTitle: title,
-                      user: user,
-                      userData: userData,
-                    ),
-                  ),
-                );
-              }
-            },
-            child: const Text('रूम शुरू करें'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Toki Lite • Live Rooms'),
-        backgroundColor: const Color(0xFF1A1535),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add_circle, color: Color(0xFFE91E63), size: 30),
-            onPressed: () => _createRoomDialog(context),
-          ),
-        ],
-      ),
-      body: StreamBuilder<DatabaseEvent>(
-        stream: dbRef.child('rooms').onValue,
-        builder: (context, snap) {
-          if (snap.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final val = snap.data?.snapshot.value;
-          if (val == null) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.mic_none, size: 64, color: Colors.white38),
-                  const SizedBox(height: 12),
-                  const Text('अभी कोई लाइव रूम चालू नहीं है'),
-                  const SizedBox(height: 16),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF4B39EF),
-                    ),
-                    onPressed: () => _createRoomDialog(context),
-                    icon: const Icon(Icons.add),
-                    label: const Text('पहला लाइव रूम बनाएं'),
-                  ),
-                ],
-              ),
-            );
-          }
-
-          final roomsMap = Map<String, dynamic>.from(val as Map);
-          final rooms = roomsMap.values
-              .map((e) => Map<String, dynamic>.from(e as Map))
-              .toList();
-
-          return ListView.builder(
-            padding: const EdgeInsets.all(14),
-            itemCount: rooms.length,
-            itemBuilder: (context, idx) {
-              final r = rooms[idx];
-              final isFemale = r['hostGender'] == 'Female';
-              return Card(
-                color: const Color(0xFF1A1535),
-                margin: const EdgeInsets.only(bottom: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                child: ListTile(
-                  contentPadding: const EdgeInsets.all(14),
-                  leading: CircleAvatar(
-                    radius: 26,
-                    backgroundColor: isFemale
-                        ? const Color(0xFFE91E63)
-                        : const Color(0xFF4B39EF),
-                    child: Icon(
-                      isFemale ? Icons.female : Icons.male,
-                      color: Colors.white,
-                      size: 28,
-                    ),
-                  ),
-                  title: Text(
-                    r['title'] ?? 'Live Room',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                  ),
-                  subtitle: Text(
-                    'Host: ${r['hostName']} (${r['hostGender']})',
-                    style: const TextStyle(color: Colors.white60),
-                  ),
-                  trailing: const Chip(
-                    label: Text('LIVE', style: TextStyle(fontWeight: FontWeight.bold)),
-                    backgroundColor: Color(0xFF4B39EF),
-                  ),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => VoiceRoomScreen(
-                          roomId: r['roomId'],
-                          roomTitle: r['title'] ?? 'Live Room',
-                          user: user,
-                          userData: userData,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              );
-            },
-          );
-        },
-      ),
-    );
-  }
-}
-class VoiceRoomScreen extends StatefulWidget {
-  final String roomId;
-  final String roomTitle;
-  final User user;
-  final Map<String, dynamic> userData;
-
-  const VoiceRoomScreen({
-    super.key,
-    required this.roomId,
-    required this.roomTitle,
-    required this.user,
-    required this.userData,
-  });
-
-  @override
-  State<VoiceRoomScreen> createState() => _VoiceRoomScreenState();
-}
-
-class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
-  RtcEngine? _engine;
-  bool micMuted = true;
-  int? mySeatIndex;
-  final TextEditingController chatCtrl = TextEditingController();
-  Timer? _aiTimer;
-  DateTime _lastHumanChatTime = DateTime.now().subtract(const Duration(minutes: 5));
-
-  final List> _aiBots = [
-    {'name': 'Aarohi', 'gender': 'Female'},
-    {'name': 'Ananya', 'gender': 'Female'},
-    {'name': 'Riya', 'gender': 'Female'},
-    {'name': 'Kabir', 'gender': 'Male'},
-    {'name': 'Rohan', 'gender': 'Male'},
-  ];
-
-  final List<String> _politeReplies = [
-    'नमस्ते! Toki Lite लाइव रूम में आपका स्वागत है।',
-    'कैसे हैं आप? आज का दिन कैसा रहा?',
-    'ऊपर खाली सीट पर टैप करके आप भी माइक पर बात कर सकते हैं।',
-    'यहाँ सभी से प्यार और सम्मान से बात करें!',
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    _initAgora();
-    _startSmartAiAssistant();
-  }
-
-  Future<void> _initAgora() async {
-    await Permission.microphone.request();
-    if (kAgoraAppId == 'YOUR_AGORA_APP_ID' || kAgoraAppId.isEmpty) return;
-    _engine = createAgoraRtcEngine();
-    await _engine!.initialize(const RtcEngineContext(appId: kAgoraAppId));
-    await _engine!.enableAudio();
-    await _engine!.setChannelProfile(ChannelProfileType.channelProfileLiveBroadcasting);
-    await _engine!.setClientRole(role: ClientRoleType.clientRoleAudience);
-    await _engine!.joinChannel(
-      token: '',
-      channelId: widget.roomId,
-      uid: 0,
-      options: const ChannelMediaOptions(),
-    );
-  }
-
-  void _startSmartAiAssistant() {
-    _aiTimer = Timer.periodic(const Duration(seconds: 25), (timer) async {
-      // 1. Check total real users in database (Auto-off at 500-1500 real users)
-      final usersSnap = await dbRef.child('users').get();
-      final totalRealUsers = usersSnap.children.length;
-      if (totalRealUsers >= 500) {
-        timer.cancel();
-        return;
-      }
-
-      // 2. Do NOT interfere if 2+ real humans are chatting with each other recently
-      final seatsSnap = await dbRef.child('rooms/${widget.roomId}/seats').get();
-      int activeHumansOnSeats = 0;
-      for (final child in seatsSnap.children) {
-        final seatVal = child.value as Map?;
-        if (seatVal != null && seatVal['isBot'] != true) {
-          activeHumansOnSeats++;
-        }
-      }
-      if (activeHumansOnSeats >= 2 ||
-          DateTime.now().difference(_lastHumanChatTime).inSeconds < 20) {
-        return;
-      }
-
-      // 3. Send clean, polite message from a Male/Female AI profile
-      final bot = _aiBots[Random().nextInt(_aiBots.length)];
-      final msg = _politeReplies[Random().nextInt(_politeReplies.length)];
-      await dbRef.child('rooms/${widget.roomId}/messages').push().set({
-        'senderName': bot['name'],
-        'senderGender': bot['gender'],
-        'text': msg,
-        'isBot': true,
-        'timestamp': ServerValue.timestamp,
-      });
-    });
-  }
-
-  Future<void> _toggleSeat(int index, Map? currentSeat) async {
-    final seatRef = dbRef.child('rooms/${widget.roomId}/seats/$index');
-    if (currentSeat == null) {
-      if (mySeatIndex != null) {
-        await dbRef.child('rooms/${widget.roomId}/seats/$mySeatIndex').remove();
-      }
-      await seatRef.set({
-        'uid': widget.user.uid,
-        'name': widget.userData['name'] ?? 'User',
-        'gender': widget.userData['gender'] ?? 'Female',
-        'muted': false,
-        'isBot': false,
-      });
-      setState(() {
-        mySeatIndex = index;
-        micMuted = false;
-      });
-      await _engine?.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-      await _engine?.muteLocalAudioStream(false);
-    } else if (currentSeat['uid'] == widget.user.uid) {
-      await seatRef.remove();
-      setState(() {
-        mySeatIndex = null;
-        micMuted = true;
-      });
-      await _engine?.setClientRole(role: ClientRoleType.clientRoleAudience);
-      await _engine?.muteLocalAudioStream(true);
-    }
-  }
-
-  Future<void> _toggleMute() async {
-    if (mySeatIndex == null) return;
-    final nextMute = !micMuted;
-    setState(() => micMuted = nextMute);
-    await dbRef
-        .child('rooms/${widget.roomId}/seats/$mySeatIndex/muted')
-        .set(nextMute);
-    await _engine?.muteLocalAudioStream(nextMute);
-  }
-
-  Future<void> _sendMessage() async {
-    final text = chatCtrl.text.trim();
-    if (text.isEmpty) return;
-    chatCtrl.clear();
-    _lastHumanChatTime = DateTime.now();
-    await dbRef.child('rooms/${widget.roomId}/messages').push().set({
-      'uid': widget.user.uid,
-      'senderName': widget.userData['name'] ?? 'User',
-      'senderGender': widget.userData['gender'] ?? 'Female',
-      'text': text,
-      'isBot': false,
-      'timestamp': ServerValue.timestamp,
-    });
-  }
-
-  Future<void> _sendGift() async {
-    final userRef = dbRef.child('users/${widget.user.uid}/coins');
-    final snap = await userRef.get();
-    final coins = (snap.value as int?) ?? 0;
-    if (coins < 10) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('कम से कम 10 Coins चाहिए! Wallet से रिचार्ज करें।')),
-      );
-      return;
-    }
-    await userRef.set(coins - 10);
-    await dbRef.child('rooms/${widget.roomId}/messages').push().set({
-      'senderName': widget.userData['name'] ?? 'User',
-      'senderGender': widget.userData['gender'] ?? 'Female',
-      'text': 'ने रूम में एक प्यारा 🌹 Rose Gift (10 Coins) भेजा!',
-      'isGift': true,
-      'timestamp': ServerValue.timestamp,
-    });
-  }
-
-  @override
-  void dispose() {
-    _aiTimer?.cancel();
-    if (mySeatIndex != null) {
-      dbRef.child('rooms/${widget.roomId}/seats/$mySeatIndex').remove();
-    }
-    _engine?.leaveChannel();
-    _engine?.release();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.roomTitle),
-        backgroundColor: const Color(0xFF1A1535),
-      ),
-      body: Column(
-        children: [
-          // 8-Seat Grid
-          StreamBuilder<DatabaseEvent>(
-            stream: dbRef.child('rooms/${widget.roomId}/seats').onValue,
-            builder: (context, snap) {
-              final raw = snap.data?.snapshot.value as Map?;
-              return GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(14),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 4,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 0.85,
-                ),
-                itemCount: 8,
-                itemBuilder: (context, idx) {
-                  final seat = raw != null && raw['$idx'] != null
-                      ? Map<String, dynamic>.from(raw['$idx'] as Map)
-                      : null;
-                  final occupied = seat != null;
-                  final isFemale = seat?['gender'] == 'Female';
-                  return GestureDetector(
-                    onTap: () => _toggleSeat(idx, seat),
-                    child: Column(
-                      children: [
-                        CircleAvatar(
-                          radius: 26,
-                          backgroundColor: occupied
-                              ? (isFemale
-                                  ? const Color(0xFFE91E63)
-                                  : const Color(0xFF4B39EF))
-                              : const Color(0xFF1A1535),
-                          child: Icon(
-                            occupied
-                                ? (seat['muted'] == true ? Icons.mic_off : Icons.mic)
-                                : Icons.event_seat,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          occupied ? (seat['name'] ?? 'User') : 'Seat ${idx + 1}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              );
-            },
-          ),
-          const Divider(height: 1, color: Colors.white24),
-          // Live Room Chat
-          Expanded(
-            child: StreamBuilder<DatabaseEvent>(
-              stream: dbRef
-                  .child('rooms/${widget.roomId}/messages')
-                  .limitToLast(40)
-                  .onValue,
-              builder: (context, snap) {
-                final raw = snap.data?.snapshot.value as Map?;
-                if (raw == null) {
-                  return const Center(
-                    child: Text('चैट शुरू करने के लिए नीचे मैसेज लिखें...'),
-                  );
-                }
-                final msgs = raw.values
-                    .map((e) => Map<String, dynamic>.from(e as Map))
-                    .toList()
-                  ..sort((a, b) =>
-                      (a['timestamp'] ?? 0).compareTo(b['timestamp'] ?? 0));
-
-                return ListView.builder(
-                  padding: const EdgeInsets.all(12),
-                  itemCount: msgs.length,
-                  itemBuilder: (context, idx) {
-                    final m = msgs[idx];
-                    final isFemale = m['senderGender'] == 'Female';
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: m['isGift'] == true
-                            ? const Color(0xFF4B39EF).withValues(alpha: 0.35)
-                            : const Color(0xFF1A1535),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: RichText(
-                        text: TextSpan(
-                          children: [
-                            TextSpan(
-                              text: '${m['senderName']}: ',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: isFemale
-                                    ? const Color(0xFFFF4081)
-                                    : const Color(0xFF82B1FF),
-                              ),
-                            ),
-                            TextSpan(
-                              text: m['text'] ?? '',
-                              style: const TextStyle(color: Colors.white),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-          // Bottom Controls
-          Container(
-            padding: const EdgeInsets.all(10),
-            color: const Color(0xFF1A1535),
-            child: Row(
-              children: [
-                IconButton(
-                  icon: Icon(
-                    micMuted ? Icons.mic_off : Icons.mic,
-                    color: micMuted ? Colors.redAccent : Colors.greenAccent,
-                  ),
-                  onPressed: _toggleMute,
-                ),
-                Expanded(
-                  child: TextField(
-                    controller: chatCtrl,
-                    decoration: const InputDecoration(
-                      hintText: 'कुछ लिखें...',
-                      isDense: true,
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.send, color: Color(0xFF4B39EF)),
-                  onPressed: _sendMessage,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.card_giftcard, color: Colors.amber),
-                  onPressed: _sendGift,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-class EmailLoginScreen extends StatefulWidget {
-  const EmailLoginScreen({super.key});
-
-  @override
-  State<EmailLoginScreen> createState() => _EmailLoginScreenState();
-}
-
-class _EmailLoginScreenState extends State<EmailLoginScreen> {
-  final TextEditingController emailCtrl = TextEditingController();
-  final TextEditingController passCtrl = TextEditingController();
-  String selectedLanguage = 'Hindi (हिंदी)';
-  bool isLoading = false;
-
-  static const List<String> kLanguages = [
-    'Hindi (हिंदी)',
-    'English',
-    'Bhojpuri (भोजपुरी)',
-    'Nagpuri (नागपुरी)',
-    'Bengali (বাংলা)',
-    'Marathi (मराठी)',
-    'Tamil (தமிழ்)',
-    'Telugu (తెలుగు)',
-    'Gujarati (ગુજરાતી)',
-    'Punjabi (ਪੰਜਾਬੀ)',
-  ];
-
-  void _msg(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
-
-  Future<void> _continueWithEmail() async {
-    final email = emailCtrl.text.trim();
-    final pass = passCtrl.text.trim();
-    if (!email.contains('@') || pass.length < 6) {
-      _msg('सही Email ID और कम से कम 6 अंकों का Password डालें');
-      return;
-    }
-    setState(() => isLoading = true);
-    try {
-      final cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: email,
-        password: pass,
-      );
-      if (cred.user != null) {
-        await dbRef
-            .child('users/${cred.user!.uid}/language')
-            .set(selectedLanguage);
-      }
-    } on FirebaseAuthException catch (e) {
-      if (e.code == 'user-not-found' || e.code == 'invalid-credential') {
-        try {
-          final cred =
-              await FirebaseAuth.instance.createUserWithEmailAndPassword(
-            email: email,
-            password: pass,
-          );
-          if (cred.user != null) {
-            await dbRef
-                .child('users/${cred.user!.uid}/language')
-                .set(selectedLanguage);
-          }
-        } catch (err) {
-          setState(() => isLoading = false);
-          _msg('अकाउंट बनाने में समस्या: $err');
-        }
-      } else {
-        setState(() => isLoading = false);
-        _msg('लॉगिन एरर: ${e.message}');
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const SizedBox(height: 24),
-              const CircleAvatar(
-                radius: 42,
-                backgroundColor: Color(0xFF4B39EF),
-                child: Icon(Icons.mic_rounded, size: 46, color: Colors.white),
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Toki Lite',
-                style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'अपनी भाषा चुनें और Email से लॉगिन करें',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white60),
-              ),
-              const SizedBox(height: 24),
-              DropdownButtonFormField<String>(
-                initialValue: selectedLanguage,
-                dropdownColor: const Color(0xFF1A1535),
-                decoration: const InputDecoration(
-                  labelText: 'अपनी भाषा चुनें (Select Language)',
-                  prefixIcon: Icon(Icons.language, color: Color(0xFF4B39EF)),
-                  border: OutlineInputBorder(),
-                ),
-                items: kLanguages
-                    .map((lang) =>
-                        DropdownMenuItem(value: lang, child: Text(lang)))
-                    .toList(),
-                onChanged: (val) {
-                  if (val != null) setState(() => selectedLanguage = val);
-                },
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: emailCtrl,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(
-                  labelText: 'आपकी Email ID',
-                  prefixIcon: Icon(Icons.email_outlined),
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: passCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Password (6 या ज़्यादा अक्षर)',
-                  prefixIcon: Icon(Icons.lock_outline),
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 22),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF4B39EF),
-                  ),
-                  onPressed: isLoading ? null : _continueWithEmail,
-                  child: Text(
-                    isLoading ? 'कृपया प्रतीक्षा करें...' : 'आगे बढ़ें (Login)',
-                    style: const TextStyle(
-                        fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );
