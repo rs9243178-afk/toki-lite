@@ -1,9 +1,22 @@
+import 'dart:async';
+import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_database/firebase_database.dart';
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
+import 'package:permission_handler/permission_handler.dart';
 
-void main() {
+const String kAgoraAppId = 'YOUR_AGORA_APP_ID';
+const String kDbUrl =
+    'https://toki-lite-c57d4-default-rtdb.asia-southeast1.firebasedatabase.app';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
   runApp(const TokiLiteApp());
 }
-
 class TokiLiteApp extends StatelessWidget {
   const TokiLiteApp({super.key});
 
@@ -13,381 +26,260 @@ class TokiLiteApp extends StatelessWidget {
       title: 'Toki Lite',
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: const Color(0xFF0F0E17),
-        primaryColor: const Color(0xFF7F5AF0),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF161522),
-          elevation: 0,
+        scaffoldBackgroundColor: const Color(0xFF0E0B1E),
+        primaryColor: const Color(0xFF4B39EF),
+        colorScheme: const ColorScheme.dark(
+          primary: Color(0xFF4B39EF),
+          secondary: Color(0xFF9C27B0),
+          surface: Color(0xFF1A1535),
         ),
       ),
-      home: const MainNavigationScreen(),
-    );
-  }
-}
-class MainNavigationScreen extends StatefulWidget {
-  const MainNavigationScreen({super.key});
-
-  @override
-  State<MainNavigationScreen> createState() => _MainNavigationScreenState();
-}
-
-class _MainNavigationScreenState extends State<MainNavigationScreen> {
-  int _selectedIndex = 0;
-
-  final List<Widget> _screens = [
-    const HomeRoomsTab(),
-    const MomentsTab(),
-    const ChatTab(),
-    const ProfileTab(),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: _screens[_selectedIndex],
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _selectedIndex,
-        onTap: (index) => setState(() => _selectedIndex = index),
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: const Color(0xFF161522),
-        selectedItemColor: const Color(0xFF7F5AF0),
-        unselectedItemColor: Colors.grey,
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.mic), label: 'Rooms'),
-          BottomNavigationBarItem(icon: Icon(Icons.explore), label: 'Moments'),
-          BottomNavigationBarItem(icon: Icon(Icons.chat_bubble), label: 'Chat'),
-          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Me'),
-        ],
-      ),
-    );
-  }
-}
-class RoomItem {
-  final String title;
-  final String host;
-  final String users;
-  final String tag;
-  RoomItem({required this.title, required this.host, required this.users, required this.tag});
-}
-
-class HomeRoomsTab extends StatelessWidget {
-  const HomeRoomsTab({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final rooms = [
-      RoomItem(title: 'Late Night Shayari & Music', host: 'Aarohi', users: '48', tag: 'Music'),
-      RoomItem(title: 'Dosti aur Masti Adda', host: 'Kabir', users: '112', tag: 'Chat'),
-      RoomItem(title: 'Singing Battle Live', host: 'Riya', users: '85', tag: 'Talent'),
-      RoomItem(title: 'Dil Ki Baat', host: 'Aryan', users: '64', tag: 'Love'),
-    ];
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Toki Lite', style: TextStyle(fontWeight: FontWeight.bold)),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add_circle, color: Color(0xFF2CB67D)),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const VoiceRoomScreen(roomTitle: 'Mera Naya Live Room'),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-            body: ListView(
-        padding: const EdgeInsets.all(14),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF7F5AF0), Color(0xFFE53170)],
+      home: StreamBuilder<User?>(
+        stream: FirebaseAuth.instance.authStateChanges(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Scaffold(
+              body: Center(
+                child: CircularProgressIndicator(color: Color(0xFF4B39EF)),
               ),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Welcome to Toki Lite', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                SizedBox(height: 4),
-                Text('Apne doston ke saath live audio room mein judein', style: TextStyle(fontSize: 13)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          const Text('Popular Live Rooms', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 10),
-          ...rooms.map((room) => Card(
-                color: const Color(0xFF1E1D2E),
-                margin: const EdgeInsets.only(bottom: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                child: ListTile(
-                  contentPadding: const EdgeInsets.all(14),
-                  leading: const CircleAvatar(
-                    backgroundColor: Color(0xFF7F5AF0),
-                    child: Icon(Icons.graphic_eq, color: Colors.white),
-                  ),
-                  title: Text(room.title, style: const TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: Text('Host: ${room.host} • ${room.tag}'),
-                  trailing: Chip(
-                    label: Text('${room.users} Live'),
-                    backgroundColor: const Color(0xFF2CB67D).withOpacity(0.2),
-                  ),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => VoiceRoomScreen(roomTitle: room.title),
-                      ),
-                    );
-                  },
-                ),
-              )),
-        ],
+            );
+          }
+          if (snapshot.hasData && snapshot.data != null) {
+            return MainHomeScreen(user: snapshot.data!);
+          }
+          return const LoginScreen();
+        },
       ),
     );
   }
 }
-class VoiceRoomScreen extends StatefulWidget {
-  final String roomTitle;
-  const VoiceRoomScreen({super.key, required this.roomTitle});
+class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key});
 
   @override
-  State<VoiceRoomScreen> createState() => _VoiceRoomScreenState();
+  State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
-  bool isMuted = false;
+class _LoginScreenState extends State<LoginScreen> {
+  bool isPhoneMode = true;
+  bool otpSent = false;
+  bool isLoading = false;
+  String verificationId = '';
 
-  @override
-  Widget build(BuildContext context) {
-    final seats = ['Host', 'Aarohi', 'Kabir', 'Empty', 'Empty', 'Empty', 'Empty', 'Empty'];
+  final TextEditingController phoneCtrl = TextEditingController(text: '+91');
+  final TextEditingController otpCtrl = TextEditingController();
+  final TextEditingController emailCtrl = TextEditingController();
+  final TextEditingController passCtrl = TextEditingController();
 
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.roomTitle)),
-      body: Column(
-        children: [
-          const SizedBox(height: 20),
-          Expanded(
-            child: GridView.builder(
-              padding: const EdgeInsets.all(16),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 4,
-                mainAxisSpacing: 16,
-                crossAxisSpacing: 12,
-              ),
-              itemCount: seats.length,
-              itemBuilder: (context, index) {
-                final occupied = seats[index] != 'Empty';
-                return Column(
-                  children: [
-                    CircleAvatar(
-                      radius: 26,
-                      backgroundColor: occupied ? const Color(0xFF7F5AF0) : const Color(0xFF1E1D2E),
-                      child: Icon(occupied ? Icons.person : Icons.chair_alt, color: Colors.white),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(seats[index], style: const TextStyle(fontSize: 12)),
-                  ],
-                );
-              },
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.all(16),
-            color: const Color(0xFF161522),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                IconButton(
-                  icon: Icon(isMuted ? Icons.mic_off : Icons.mic, color: isMuted ? Colors.red : Colors.green, size: 30),
-                  onPressed: () => setState(() => isMuted = !isMuted),
-                ),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE53170)),
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Rose Gift bheja gaya!')),
-                    );
-                  },
-                  icon: const Icon(Icons.card_giftcard),
-                  label: const Text('Send Gift'),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+  void _showMsg(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
-}
-class MomentItem {
-  final String user;
-  final String tag;
-  final String text;
-  MomentItem({required this.user, required this.tag, required this.text});
-}
 
-class MomentsTab extends StatefulWidget {
-  const MomentsTab({super.key});
-
-  @override
-  State<MomentsTab> createState() => _MomentsTabState();
-}
-
-class _MomentsTabState extends State<MomentsTab> {
-  final List<MomentItem> _posts = [
-    MomentItem(user: 'Aarohi Sharma', tag: '# Ek Song Chunen', text: 'Raat ki khamoshi mein ek pyaara sa gaana...'),
-    MomentItem(user: 'Kabir Raj', tag: '# Love', text: 'Naye doston ke saath Toki Lite par masti!'),
-  ];
-
-  String filterAbusiveText(String input) {
-    final banned = ['gali', 'abuse', 'badword'];
-    String clean = input;
-    for (final word in banned) {
-      clean = clean.replaceAll(RegExp(word, caseSensitive: false), '***');
+  Future<void> _sendPhoneOtp() async {
+    final phone = phoneCtrl.text.trim();
+    if (phone.length < 10) {
+      _showMsg('सही मोबाइल नंबर डालें (+91 के साथ)');
+      return;
     }
-    return clean;
-  }
-    void _addPostDialog() {
-    final ctrl = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1E1D2E),
-        title: const Text('Share New Moment'),
-        content: TextField(
-          controller: ctrl,
-          maxLines: 3,
-          decoration: const InputDecoration(hintText: 'Apni shayari ya vichar likhein...'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF7F5AF0)),
-            onPressed: () {
-              if (ctrl.text.trim().isNotEmpty) {
-                setState(() {
-                  _posts.insert(
-                    0,
-                    MomentItem(
-                      user: 'Toki Star (You)',
-                      tag: '# New Moment',
-                      text: filterAbusiveText(ctrl.text.trim()),
-                    ),
-                  );
-                });
-              }
-              Navigator.pop(ctx);
-            },
-            child: const Text('Post'),
-          ),
-        ],
-      ),
+    setState(() => isLoading = true);
+    await FirebaseAuth.instance.verifyPhoneNumber(
+      phoneNumber: phone,
+      verificationCompleted: (PhoneAuthCredential credential) async {
+        await FirebaseAuth.instance.signInWithCredential(credential);
+      },
+      verificationFailed: (FirebaseAuthException e) {
+        setState(() => isLoading = false);
+        _showMsg('OTP एरर: ${e.message}');
+      },
+      codeSent: (String verId, int? resendToken) {
+        setState(() {
+          verificationId = verId;
+          otpSent = true;
+          isLoading = false;
+        });
+        _showMsg('OTP भेज दिया गया है');
+      },
+      codeAutoRetrievalTimeout: (String verId) {
+        verificationId = verId;
+      },
     );
+  }
+
+  Future<void> _verifyOtp() async {
+    if (otpCtrl.text.trim().length < 6) {
+      _showMsg('6 अंकों का OTP डालें');
+      return;
+    }
+    setState(() => isLoading = true);
+    try {
+      final cred = PhoneAuthProvider.credential(
+        verificationId: verificationId,
+        smsCode: otpCtrl.text.trim(),
+      );
+      await FirebaseAuth.instance.signInWithCredential(cred);
+    } catch (e) {
+      setState(() => isLoading = false);
+      _showMsg('गलत OTP: $e');
+    }
+  }
+
+  Future<void> _loginWithEmail() async {
+    final email = emailCtrl.text.trim();
+    final pass = passCtrl.text.trim();
+    if (!email.contains('@') || pass.length < 6) {
+      _showMsg('सही ईमेल और कम से कम 6 अंकों का पासवर्ड डालें');
+      return;
+    }
+    setState(() => isLoading = true);
+    try {
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email,
+        password: pass,
+      );
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'user-not-found' || e.code == 'invalid-credential') {
+        try {
+          await FirebaseAuth.instance.createUserWithEmailAndPassword(
+            email: email,
+            password: pass,
+          );
+        } catch (err) {
+          setState(() => isLoading = false);
+          _showMsg('अकाउंट एरर: $err');
+        }
+      } else {
+        setState(() => isLoading = false);
+        _showMsg('लॉगिन एरर: ${e.message}');
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Moments'),
-        actions: [
-          IconButton(icon: const Icon(Icons.edit_note, size: 28), onPressed: _addPostDialog),
-        ],
-      ),
-      body: ListView.builder(
-        padding: const EdgeInsets.all(14),
-        itemCount: _posts.length,
-        itemBuilder: (context, index) {
-          final post = _posts[index];
-          return Card(
-            color: const Color(0xFF1E1D2E),
-            margin: const EdgeInsets.only(bottom: 12),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.mic_rounded, size: 72, color: Color(0xFF4B39EF)),
+              const SizedBox(height: 12),
+              const Text(
+                'Toki Lite',
+                style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'लाइव वॉइस रूम और सोशल चैट',
+                style: TextStyle(color: Colors.white60),
+              ),
+              const SizedBox(height: 28),
+              Row(
                 children: [
-                  Text(post.user, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                  Text(post.tag, style: const TextStyle(color: Color(0xFF7F5AF0), fontSize: 12)),
-                  const SizedBox(height: 8),
-                  Text(post.text),
+                  Expanded(
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: isPhoneMode
+                            ? const Color(0xFF4B39EF)
+                            : const Color(0xFF1A1535),
+                      ),
+                      onPressed: () => setState(() => isPhoneMode = true),
+                      child: const Text('मोबाइल OTP'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: !isPhoneMode
+                            ? const Color(0xFF4B39EF)
+                            : const Color(0xFF1A1535),
+                      ),
+                      onPressed: () => setState(() => isPhoneMode = false),
+                      child: const Text('ईमेल लॉगिन'),
+                    ),
+                  ),
                 ],
               ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-class ChatItem {
-  final String name;
-  final String msg;
-  ChatItem({required this.name, required this.msg});
-}
-
-class ChatTab extends StatelessWidget {
-  const ChatTab({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final chats = [
-      ChatItem(name: 'Aarohi (AI Host)', msg: 'Namaste! Aaj kis room mein baat karein?'),
-      ChatItem(name: 'Rohan (AI Buddy)', msg: 'Welcome to Toki Lite!'),
-    ];
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Messages')),
-      body: ListView.builder(
-        itemCount: chats.length,
-        itemBuilder: (context, index) {
-          return ListTile(
-            leading: const CircleAvatar(
-              backgroundColor: Color(0xFF7F5AF0),
-              child: Icon(Icons.person, color: Colors.white),
-            ),
-            title: Text(chats[index].name),
-            subtitle: Text(chats[index].msg),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class ProfileTab extends StatelessWidget {
-  const ProfileTab({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('My Profile')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: const [
-          Center(
-            child: CircleAvatar(
-              radius: 40,
-              backgroundColor: Color(0xFF7F5AF0),
-              child: Icon(Icons.person, size: 42, color: Colors.white),
-            ),
+              const SizedBox(height: 20),
+              if (isPhoneMode) ...[
+                TextField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'मोबाइल नंबर (+91...)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (otpSent) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: otpCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: '6 अंकों का OTP',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF4B39EF),
+                    ),
+                    onPressed: isLoading
+                        ? null
+                        : (otpSent ? _verifyOtp : _sendPhoneOtp),
+                    child: Text(
+                      isLoading
+                          ? 'प्रतीक्षा करें...'
+                          : (otpSent ? 'OTP सत्यापित करें' : 'OTP भेजें'),
+                    ),
+                  ),
+                ),
+              ] else ...[
+                TextField(
+                  controller: emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: 'ईमेल आईडी',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: passCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'पासवर्ड (6+ अंक)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF4B39EF),
+                    ),
+                    onPressed: isLoading ? null : _loginWithEmail,
+                    child: Text(
+                      isLoading ? 'प्रतीक्षा करें...' : 'ईमेल से आगे बढ़ें',
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
-          SizedBox(height: 12),
-          Center(child: Text('Toki User', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
-          Center(child: Text('ID: 100245 • Coins: 500', style: TextStyle(color: Colors.grey))),
-          SizedBox(height: 24),
-          ListTile(leading: Icon(Icons.monetization_on, color: Colors.amber), title: Text('Coin Store & Recharge')),
-          ListTile(leading: Icon(Icons.security, color: Colors.green), title: Text('Safety & Block List')),
-          ListTile(leading: Icon(Icons.settings), title: Text('App Settings')),
-        ],
+        ),
       ),
     );
   }
 }
+
