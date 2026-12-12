@@ -18,6 +18,9 @@ jobs:
         with:
           channel: 'stable'
       - run: flutter create . --project-name toki_lite --org com.tokilite.app
+      - run: |
+          sed -i 's/id("com.android.application")/id("com.android.application")\n    id("com.google.gms.google-services")/g' android/app/build.gradle.kts || true
+          sed -i 's/plugins {/plugins {\n    id("com.google.gms.google-services") version "4.4.2" apply false/g' android/settings.gradle.kts || true
       - run: flutter pub get
       - run: find ~/.pub-cache -name "build.gradle" -exec sed -i 's/compileSdkVersion.*/compileSdkVersion 35/g; s/compileSdk =.*/compileSdk = 35/g; s/compileSdk .*/compileSdk 35/g' {} +
       - run: flutter build apk --release
