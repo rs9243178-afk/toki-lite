@@ -19,13 +19,17 @@ jobs:
           channel: 'stable'
       - run: flutter create . --project-name toki_lite --org com.tokilite
       - run: |
+          mkdir -p android/app
+          if [ -f google-services.json ]; then cp google-services.json android/app/google-services.json; fi
           sed -i 's/com.tokilite.toki_lite/com.tokilite.app/g' android/app/build.gradle.kts android/app/build.gradle || true
           sed -i 's/id("com.android.application")/id("com.android.application")\n    id("com.google.gms.google-services")/g' android/app/build.gradle.kts || true
           sed -i 's/plugins {/plugins {\n    id("com.google.gms.google-services") version "4.4.2" apply false/g' android/settings.gradle.kts || true
+          if [ -f android/app/build.gradle ]; then
+            sed -i 's/com.android.application/com.android.application"\napply plugin: "com.google.gms.google-services/g' android/app/build.gradle || true
+          fi
       - run: flutter pub get
       - run: find ~/.pub-cache -name "build.gradle" -exec sed -i 's/compileSdkVersion.*/compileSdkVersion 35/g; s/compileSdk =.*/compileSdk = 35/g; s/compileSdk .*/compileSdk 35/g' {} +
-      - run: keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" || true
-      - run: flutter build apk --release
+      - run: flutter build apk --release --no-shrink
       - uses: actions/upload-artifact@v4
         with:
           name: Toki_Lite_APK
