@@ -894,3 +894,162 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     );
   }
 }
+class EmailLoginScreen extends StatefulWidget {
+  const EmailLoginScreen({super.key});
+
+  @override
+  State<EmailLoginScreen> createState() => _EmailLoginScreenState();
+}
+
+class _EmailLoginScreenState extends State<EmailLoginScreen> {
+  final TextEditingController emailCtrl = TextEditingController();
+  final TextEditingController passCtrl = TextEditingController();
+  String selectedLanguage = 'Hindi (हिंदी)';
+  bool isLoading = false;
+
+  static const List<String> kLanguages = [
+    'Hindi (हिंदी)',
+    'English',
+    'Bhojpuri (भोजपुरी)',
+    'Nagpuri (नागपुरी)',
+    'Bengali (বাংলা)',
+    'Marathi (मराठी)',
+    'Tamil (தமிழ்)',
+    'Telugu (తెలుగు)',
+    'Gujarati (ગુજરાતી)',
+    'Punjabi (ਪੰਜਾਬੀ)',
+  ];
+
+  void _msg(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _continueWithEmail() async {
+    final email = emailCtrl.text.trim();
+    final pass = passCtrl.text.trim();
+    if (!email.contains('@') || pass.length < 6) {
+      _msg('सही Email ID और कम से कम 6 अंकों का Password डालें');
+      return;
+    }
+    setState(() => isLoading = true);
+    try {
+      final cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email,
+        password: pass,
+      );
+      if (cred.user != null) {
+        await dbRef
+            .child('users/${cred.user!.uid}/language')
+            .set(selectedLanguage);
+      }
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'user-not-found' || e.code == 'invalid-credential') {
+        try {
+          final cred =
+              await FirebaseAuth.instance.createUserWithEmailAndPassword(
+            email: email,
+            password: pass,
+          );
+          if (cred.user != null) {
+            await dbRef
+                .child('users/${cred.user!.uid}/language')
+                .set(selectedLanguage);
+          }
+        } catch (err) {
+          setState(() => isLoading = false);
+          _msg('अकाउंट बनाने में समस्या: $err');
+        }
+      } else {
+        setState(() => isLoading = false);
+        _msg('लॉगिन एरर: ${e.message}');
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const SizedBox(height: 24),
+              const CircleAvatar(
+                radius: 42,
+                backgroundColor: Color(0xFF4B39EF),
+                child: Icon(Icons.mic_rounded, size: 46, color: Colors.white),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Toki Lite',
+                style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'अपनी भाषा चुनें और Email से लॉगिन करें',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white60),
+              ),
+              const SizedBox(height: 24),
+              DropdownButtonFormField<String>(
+                initialValue: selectedLanguage,
+                dropdownColor: const Color(0xFF1A1535),
+                decoration: const InputDecoration(
+                  labelText: 'अपनी भाषा चुनें (Select Language)',
+                  prefixIcon: Icon(Icons.language, color: Color(0xFF4B39EF)),
+                  border: OutlineInputBorder(),
+                ),
+                items: kLanguages
+                    .map((lang) =>
+                        DropdownMenuItem(value: lang, child: Text(lang)))
+                    .toList(),
+                onChanged: (val) {
+                  if (val != null) setState(() => selectedLanguage = val);
+                },
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: emailCtrl,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                  labelText: 'आपकी Email ID',
+                  prefixIcon: Icon(Icons.email_outlined),
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: passCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Password (6 या ज़्यादा अक्षर)',
+                  prefixIcon: Icon(Icons.lock_outline),
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 22),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF4B39EF),
+                  ),
+                  onPressed: isLoading ? null : _continueWithEmail,
+                  child: Text(
+                    isLoading ? 'कृपया प्रतीक्षा करें...' : 'आगे बढ़ें (Login)',
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
