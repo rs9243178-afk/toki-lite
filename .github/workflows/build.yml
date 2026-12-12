@@ -9,33 +9,19 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
-
-      - name: Generate Android Platform Files
-      - name: Fix compileSdk
-       run: echo 'subprojects { afterEvaluate { if (project.hasProperty("android")) { extensions.configure<com.android.build.gradle.BaseExtension>("android") { compileSdkVersion(35) } } } }' >> android/build.gradle.kts
-        
-
-      - name: Get Dependencies
-        run: flutter pub get
-
-      - name: Build Release APK
-        run: flutter build apk --release
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - run: flutter create . --project-name toki_lite --org com.tokilite.app
+      - run: printf '\nsubprojects { afterEvaluate { if (project.hasProperty("android")) { extensions.configure<com.android.build.gradle.BaseExtension>("android") { compileSdkVersion(35) } } } }\n' >> android/build.gradle.kts
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
         with:
           name: Toki_Lite_APK
           path: build/app/outputs/flutter-apk/app-release.apk
