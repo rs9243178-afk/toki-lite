@@ -643,7 +643,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   DateTime _lastHumanChatTime =
       DateTime.now().subtract(const Duration(minutes: 5));
 
-  final List> _aiBots = [
+  final List _aiBots = [
     {'name': 'Aarohi', 'gender': 'Female'},
     {'name': 'Ananya', 'gender': 'Female'},
     {'name': 'Riya', 'gender': 'Female'},
