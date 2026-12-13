@@ -8,6 +8,15 @@ import 'package:firebase_database/firebase_database.dart';
 const String kDbUrl =
     'https://toki-lite-c57d4-default-rtdb.asia-southeast1.firebasedatabase.app';
 
+const FirebaseOptions kTokiFirebaseOptions = FirebaseOptions(
+  apiKey: 'AIzaSyA270BJyFyof3oa6eNr5sI9LdU9LA4rYuo',
+  appId: '1:996487056663:android:1f88eb83bb56cd95a1fb52',
+  messagingSenderId: '996487056663',
+  projectId: 'toki-lite-c57d4',
+  databaseURL: kDbUrl,
+  storageBucket: 'toki-lite-c57d4.firebasestorage.app',
+);
+
 bool firebaseReady = false;
 String firebaseBootError = '';
 
@@ -17,13 +26,14 @@ DatabaseReference get dbRef =>
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    await Firebase.initializeApp();
+    await Firebase.initializeApp(options: kTokiFirebaseOptions);
     firebaseReady = true;
   } catch (e) {
     firebaseBootError = e.toString();
   }
   runApp(const TokiLiteApp());
 }
+
 
 class TokiLiteApp extends StatelessWidget {
   const TokiLiteApp({super.key});
