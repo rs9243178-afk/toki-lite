@@ -4,19 +4,24 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
-import 'package:agora_rtc_engine/agora_rtc_engine.dart';
-import 'package:permission_handler/permission_handler.dart';
 
-const String kAgoraAppId = 'YOUR_AGORA_APP_ID';
 const String kDbUrl =
     'https://toki-lite-c57d4-default-rtdb.asia-southeast1.firebasedatabase.app';
+
+bool firebaseReady = false;
+String firebaseBootError = '';
 
 DatabaseReference get dbRef =>
     FirebaseDatabase.instanceFor(app: Firebase.app(), databaseURL: kDbUrl).ref();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
+  try {
+    await Firebase.initializeApp();
+    firebaseReady = true;
+  } catch (e) {
+    firebaseBootError = e.toString();
+  }
   runApp(const TokiLiteApp());
 }
 
@@ -37,22 +42,36 @@ class TokiLiteApp extends StatelessWidget {
           surface: Color(0xFF1A1535),
         ),
       ),
-      home: StreamBuilder<User?>(
-        stream: FirebaseAuth.instance.authStateChanges(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Scaffold(
+      home: !firebaseReady
+          ? Scaffold(
               body: Center(
-                child: CircularProgressIndicator(color: Color(0xFF4B39EF)),
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'Firebase कनेक्शन एरर:\n$firebaseBootError',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.amber, fontSize: 15),
+                  ),
+                ),
               ),
-            );
-          }
-          if (snapshot.hasData && snapshot.data != null) {
-            return ProfileGateScreen(user: snapshot.data!);
-          }
-          return const EmailLoginScreen();
-        },
-      ),
+            )
+          : StreamBuilder<User?>(
+              stream: FirebaseAuth.instance.authStateChanges(),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Scaffold(
+                    body: Center(
+                      child:
+                          CircularProgressIndicator(color: Color(0xFF4B39EF)),
+                    ),
+                  );
+                }
+                if (snapshot.hasData && snapshot.data != null) {
+                  return ProfileGateScreen(user: snapshot.data!);
+                }
+                return const EmailLoginScreen();
+              },
+            ),
     );
   }
 }
@@ -244,7 +263,6 @@ class _EmailLoginScreenState extends State<EmailLoginScreen> {
     );
   }
 }
-
 class ProfileSetupScreen extends StatefulWidget {
   final User user;
   const ProfileSetupScreen({super.key, required this.user});
@@ -442,7 +460,7 @@ class _RoomsTabState extends State<RoomsTab> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF1A1535),
-        title: const Text('नया लाइव वॉइस रूम बनाएं'),
+        title: const Text('नया लाइव रूम बनाएं'),
         content: TextField(
           controller: titleCtrl,
           decoration: const InputDecoration(
@@ -586,7 +604,7 @@ class _RoomsTabState extends State<RoomsTab> {
                         fontWeight: FontWeight.bold, fontSize: 16),
                   ),
                   subtitle: Text(
-                    'Host: ${r['hostName']} • ${r['language'] ?? 'Hindi'}',
+                    'Host: ${r['hostName']} •${r['language'] ?? 'Hindi'}',
                     style: const TextStyle(color: Colors.white60),
                   ),
                   trailing: const Chip(
@@ -635,8 +653,6 @@ class VoiceRoomScreen extends StatefulWidget {
 }
 
 class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
-  RtcEngine? _engine;
-  bool micMuted = true;
   int? mySeatIndex;
   final TextEditingController chatCtrl = TextEditingController();
   Timer? _aiTimer;
@@ -654,32 +670,14 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   final List<String> _politeReplies = [
     'नमस्ते! Toki Lite लाइव रूम में आपका स्वागत है।',
     'कैसे हैं आप? आज का दिन कैसा रहा?',
-    'ऊपर खाली सीट पर टैप करके आप भी माइक पर बात कर सकते हैं।',
+    'ऊपर खाली सीट पर टैप करके आप भी रूम में जुड़ सकते हैं।',
     'यहाँ सभी से प्यार और सम्मान से बात करें!',
   ];
 
   @override
   void initState() {
     super.initState();
-    _initAgora();
     _startSmartAiAssistant();
-  }
-
-  Future<void> _initAgora() async {
-    await Permission.microphone.request();
-    if (kAgoraAppId == 'YOUR_AGORA_APP_ID' || kAgoraAppId.isEmpty) return;
-    _engine = createAgoraRtcEngine();
-    await _engine!.initialize(const RtcEngineContext(appId: kAgoraAppId));
-    await _engine!.enableAudio();
-    await _engine!
-        .setChannelProfile(ChannelProfileType.channelProfileLiveBroadcasting);
-    await _engine!.setClientRole(role: ClientRoleType.clientRoleAudience);
-    await _engine!.joinChannel(
-      token: '',
-      channelId: widget.roomId,
-      uid: 0,
-      options: const ChannelMediaOptions(),
-    );
   }
 
   void _startSmartAiAssistant() {
@@ -725,34 +723,13 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
         'uid': widget.user.uid,
         'name': widget.userData['name'] ?? 'User',
         'gender': widget.userData['gender'] ?? 'Female',
-        'muted': false,
         'isBot': false,
       });
-      setState(() {
-        mySeatIndex = index;
-        micMuted = false;
-      });
-      await _engine?.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
-      await _engine?.muteLocalAudioStream(false);
+      setState(() => mySeatIndex = index);
     } else if (currentSeat['uid'] == widget.user.uid) {
       await seatRef.remove();
-      setState(() {
-        mySeatIndex = null;
-        micMuted = true;
-      });
-      await _engine?.setClientRole(role: ClientRoleType.clientRoleAudience);
-      await _engine?.muteLocalAudioStream(true);
+      setState(() => mySeatIndex = null);
     }
-  }
-
-  Future<void> _toggleMute() async {
-    if (mySeatIndex == null) return;
-    final nextMute = !micMuted;
-    setState(() => micMuted = nextMute);
-    await dbRef
-        .child('rooms/${widget.roomId}/seats/$mySeatIndex/muted')
-        .set(nextMute);
-    await _engine?.muteLocalAudioStream(nextMute);
   }
 
   Future<void> _sendMessage() async {
@@ -798,8 +775,6 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     if (mySeatIndex != null) {
       dbRef.child('rooms/${widget.roomId}/seats/$mySeatIndex').remove();
     }
-    _engine?.leaveChannel();
-    _engine?.release();
     super.dispose();
   }
 
@@ -845,11 +820,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                                   : const Color(0xFF4B39EF))
                               : const Color(0xFF1A1535),
                           child: Icon(
-                            occupied
-                                ? (seat['muted'] == true
-                                    ? Icons.mic_off
-                                    : Icons.mic)
-                                : Icons.event_seat,
+                            occupied ? Icons.mic : Icons.event_seat,
                             color: Colors.white,
                           ),
                         ),
@@ -933,13 +904,6 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
             color: const Color(0xFF1A1535),
             child: Row(
               children: [
-                IconButton(
-                  icon: Icon(
-                    micMuted ? Icons.mic_off : Icons.mic,
-                    color: micMuted ? Colors.redAccent : Colors.greenAccent,
-                  ),
-                  onPressed: _toggleMute,
-                ),
                 Expanded(
                   child: TextField(
                     controller: chatCtrl,
@@ -965,7 +929,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       ),
     );
   }
-}
+} 
 class MomentsTab extends StatefulWidget {
   final User user;
   final Map<String, dynamic> userData;
@@ -1159,7 +1123,7 @@ class WalletTab extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             const Text(
-              'ऊपर दिए UPI ID पर ₹ पे करें और 12-अंकों का UTR नंबर नीचे डालें:',
+              'ऊपर दिए UPI ID पर ₹ पे करें और 12-अंकों का UTR नंबर नीचे डालें। वेरिफाई होते ही आपके कॉइन्स जुड़ जाएंगे:',
               style: TextStyle(fontSize: 12, color: Colors.white70),
               textAlign: TextAlign.center,
             ),
@@ -1199,7 +1163,7 @@ class WalletTab extends StatelessWidget {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text(
-                        'पेमेंट रिक्वेस्ट भेज दी गई है! वेरिफाई होते ही कॉइन्स जुड़ जाएंगे।'),
+                        'पेमेंट रिक्वेस्ट दर्ज हो गई है! वेरिफाई होते ही कॉइन्स जुड़ जाएंगे।'),
                   ),
                 );
               }
@@ -1222,7 +1186,7 @@ class WalletTab extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('कॉइन वॉलेट और VIP स्टोर'),
+        title: const Text('कॉइन वॉलेट'),
         backgroundColor: const Color(0xFF1A1535),
       ),
       body: Padding(
@@ -1404,3 +1368,4 @@ class ProfileTab extends StatelessWidget {
     );
   }
 }
+
