@@ -33,6 +33,7 @@ jobs:
           s = pathlib.Path("android/settings.gradle.kts")
           if s.exists():
               st = s.read_text()
+              st = st.replace("repositories {", "repositories {\n        google()")
               if "com.google.gms.google-services" not in st:
                   st = st.replace("plugins {", "plugins {\n    id(\"com.google.gms.google-services\") version \"4.4.2\" apply false")
               s.write_text(st)
